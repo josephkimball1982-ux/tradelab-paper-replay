@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Offline fictional paper trading replay engineering demo.">
+<title>TradeLab | Paper Trading Replay</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1423;--card:#152235;--edge:#293950;--text:#eef4ff;--muted:#b4c4db;--accent:#75e7c9;--blue:#87b7ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui,Arial,sans-serif}main{max-width:1100px;margin:auto;padding:28px 18px}header{margin-bottom:23px}h1{font-size:clamp(28px,5vw,42px);letter-spacing:-.04em;margin:10px 0 4px}p{line-height:1.55}.tag{color:var(--accent);text-transform:uppercase;letter-spacing:.12em;font-size:12px;font-weight:700}.muted{color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}.card{background:var(--card);border:1px solid var(--edge);border-radius:14px;padding:16px}.metric{font-weight:720;font-size:25px;letter-spacing:-.02em;margin-top:8px}.layout{display:grid;grid-template-columns:1.65fr 1fr;gap:14px}.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em}button,input,select{font:inherit;padding:10px 12px;min-height:44px;border:1px solid #45607e;border-radius:8px;background:#20344b;color:var(--text)}button{cursor:pointer;font-weight:650}button.primary{background:var(--accent);color:#07392f;border-color:var(--accent)}button:disabled{opacity:.45;cursor:not-allowed}label{display:block;margin:14px 0 5px}select,input{width:100%}table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}th,td{border-bottom:1px solid var(--edge);padding:11px 7px}h2{font-size:19px;margin:0 0 14px}#chart{width:100%;height:auto;min-height:170px;display:block;background:#101c2e;border-radius:8px}#status{min-height:45px;line-height:1.4;color:var(--accent)}.sub{margin-top:14px}.tablewrap{overflow:auto}.warning{border-left:3px solid #f3c768;padding:12px 14px;background:#302b23;border-radius:6px;color:#ffebc0;margin-top:20px}@media(max-width:720px){.grid{grid-template-columns:repeat(2,1fr)}.layout{grid-template-columns:1fr}}
+</style>
+</head><body><main>
+<header><span class="tag">TradeLab • Engineering portfolio</span><h1>Paper trading replay</h1><p class="muted">Reveal one fictional market bar at a time. Learn how modeled bid/ask prices, quote availability and available cash affect a simulated order.</p></header>
+<section class="grid" aria-label="Simulation account"><div class="card"><div class="label">Fictional cash</div><div class="metric" id="cash"></div></div><div class="card"><div class="label">Modeled equity</div><div class="metric" id="equity"></div></div><div class="card"><div class="label">Revealed bar</div><div class="metric" id="bar"></div></div><div class="card"><div class="label">RSI (14)</div><div class="metric" id="rsi"></div></div></section>
+<div class="layout">
+<section class="card"><h2 id="date">DEMO | Daily bars</h2><svg id="chart" viewBox="0 0 640 270" role="img" aria-label="Fictional underlying closing prices, revealed bars only"></svg>
+<p class="muted" id="chartNote"></p><div class="controls"><button id="next" class="primary">Next bar →</button><button id="reset">Reset simulation</button></div></section>
+<section class="card"><h2>Simulated order</h2><p class="muted">One long option, 100 fictional shares per contract.</p><label for="contract">Fictional option</label><select id="contract"></select><p id="quote" class="muted"></p><label for="limit">Buy limit per share ($)</label><input id="limit" type="number" step="0.01" min="0.01" inputmode="decimal"><div class="controls sub"><button id="buy" class="primary">Simulate buy</button><button id="sell">Simulate close</button></div><p id="position"></p><p id="status" role="status" aria-live="polite"></p></section>
+</div>
+<section class="card sub"><h2>Practice journal</h2><div class="tablewrap"><table><thead><tr><th>Contract</th><th>Entry</th><th>Exit</th><th>Paper P&amp;L</th></tr></thead><tbody id="journal"></tbody></table></div></section>
+<p class="warning">Educational demonstration only. All prices and cash are fictional; never connected to a broker. No investment advice.</p>
+</main><script src="engine.js"></script><script>
+"use strict";
+const el=id=>document.getElementById(id), money=n=>n===null?'Unavailable':dollars(n/100);
+let state;
+function reset(){state=makeState(validate(demoData()),100000,0);el('status').textContent='New fictional session. Choose a contract or reveal the next bar.';render(true);}
+function chart(rows){
+ const bars=aggregate(rows,state.d.interval,'1'), prices=bars.map(b=>b.close), lo=Math.min(...prices)-.1,hi=Math.max(...prices)+.1;
+ const x=i=>44+552*(i/Math.max(1,prices.length-1)),y=p=>225-190*(p-lo)/(hi-lo);
+ const svg=el('chart');svg.replaceChildren();const ns='http://www.w3.org/2000/svg';
+ const add=(name,attrs,txt='')=>{const e=document.createElementNS(ns,name);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(txt)e.textContent=txt;svg.append(e);};
+ for(let i=0;i<5;i++){const p=lo+(hi-lo)*i/4,yp=y(p);add('line',{x1:44,y1:yp,x2:596,y2:yp,stroke:'#293950'});add('text',{x:8,y:yp+4,fill:'#b4c4db','font-size':10},p.toFixed(2));}
+ add('polyline',{points:prices.map((p,i)=>x(i)+','+y(p)).join(' '),fill:'none',stroke:'#75e7c9','stroke-width':3,'stroke-linejoin':'round'});
+ add('circle',{cx:x(prices.length-1),cy:y(prices.at(-1)),r:5,fill:'#fff'});
+ const stats=indicators(bars);el('rsi').textContent=stats.rsi===null?'Warming':stats.rsi.toFixed(1);
+ el('chartNote').textContent='Revealed '+rows.length+' bars · close $'+prices.at(-1).toFixed(2)+' · EMA 9 $'+stats.a.at(-1).toFixed(2)+' · next bars hidden';
+}
+function setQuote(updateLimit){const o=findOption(state,el('contract').value),q=quotes(o);el('quote').textContent=q?'Modeled bid $'+q.bid.toFixed(2)+' / ask $'+q.ask.toFixed(2):'No usable quote';if(updateLimit)el('limit').value=q?q.ask.toFixed(2):'';}
+function render(changeLimit=false){const row=current(state),prior=el('contract').value;el('date').textContent='DEMO | '+row.time;el('cash').textContent=money(state.cash);el('equity').textContent=money(equity(state));el('bar').textContent=(state.i+1)+' / '+state.d.rows.length;el('contract').replaceChildren(...row.options.map(o=>{const opt=document.createElement('option');opt.value=o.id;opt.textContent=o.id+' · '+o.type+' $'+o.strike;return opt;}));if(row.options.some(o=>o.id===prior))el('contract').value=prior;
+ setQuote(changeLimit);el('position').textContent=state.pos?'Open: '+state.pos.id+' at $'+state.pos.price.toFixed(2):'No open paper position.';el('buy').disabled=!!state.pos;el('sell').disabled=!state.pos;el('next').disabled=state.i===state.d.rows.length-1;chart(state.d.rows.slice(0,state.i+1));el('journal').replaceChildren(...state.log.map(l=>{const tr=document.createElement('tr');[l.id,l.entry,l.exit,money(l.pnl)].forEach(v=>{const cell=document.createElement('td');cell.textContent=v;tr.append(cell)});return tr;}));}
+function execute(fn,msg){try{fn();el('status').textContent=msg;render(true);}catch(e){el('status').textContent=e.message;}}
+el('contract').addEventListener('change',()=>setQuote(true));el('next').addEventListener('click',()=>execute(()=>next(state),'Advanced one fictional bar.'));el('buy').addEventListener('click',()=>execute(()=>openTrade(state,el('contract').value,Number(el('limit').value)),'Paper position opened at modeled ask.'));el('sell').addEventListener('click',()=>execute(()=>closeTrade(state,'Manual paper close'),'Paper position closed at available bid.'));el('reset').addEventListener('click',reset);reset();
+</script></body></html>
